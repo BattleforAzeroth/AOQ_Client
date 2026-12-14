@@ -22,5 +22,5 @@ android {
 
 dependencies {
     implementation files("../AoqClientSdk-release.aar")
-    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+    implementation "com.squareup.okhttp3:okhttp:4.10.0"
 }

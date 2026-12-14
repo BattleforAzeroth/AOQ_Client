@@ -510,6 +510,12 @@ public final class MainActivity extends Activity {
     }
 
     private void startWebSocketAudio() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M
+                && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
+                != PackageManager.PERMISSION_GRANTED) {
+            fail("麦克风权限已被撤销，请重新授权。");
+            return;
+        }
         try {
             int minimum = AudioRecord.getMinBufferSize(
                     INPUT_RATE,
