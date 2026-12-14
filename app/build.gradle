@@ -1,0 +1,26 @@
+plugins {
+    id "com.android.application"
+}
+
+android {
+    namespace "com.example.qwenaudioaoqdemo"
+    compileSdk 33
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    defaultConfig {
+        applicationId "com.example.qwenaudioaoqdemo"
+        minSdk 21
+        targetSdk 32
+        versionCode 1
+        versionName "1.0"
+    }
+}
+
+dependencies {
+    implementation files("../AoqClientSdk-release.aar")
+    implementation "com.squareup.okhttp3:okhttp:4.12.0"
+}
