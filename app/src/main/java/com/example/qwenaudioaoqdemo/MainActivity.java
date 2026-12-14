@@ -3,6 +3,10 @@ package com.example.qwenaudioaoqdemo;
 import android.Manifest;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRecord;
@@ -11,6 +15,8 @@ import android.media.MediaRecorder;
 import android.os.Build;
 import android.os.Bundle;
 import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
 import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
@@ -52,6 +58,13 @@ public final class MainActivity extends Activity {
     private static final String[] TRANSPORTS = {"AOQ", "WebSocket"};
     private static final int INPUT_RATE = 16_000;
     private static final int OUTPUT_RATE = 24_000;
+    private static final int COLOR_BACKGROUND = Color.rgb(246, 247, 251);
+    private static final int COLOR_SURFACE = Color.WHITE;
+    private static final int COLOR_PRIMARY = Color.rgb(79, 70, 229);
+    private static final int COLOR_TEXT = Color.rgb(29, 33, 45);
+    private static final int COLOR_SUBTLE = Color.rgb(105, 112, 130);
+    private static final int COLOR_BORDER = Color.rgb(226, 229, 237);
+    private static final int COLOR_USER_BUBBLE = Color.rgb(235, 233, 255);
 
     private final ExecutorService networkExecutor = Executors.newSingleThreadExecutor();
     private final ExecutorService audioOutputExecutor = Executors.newSingleThreadExecutor();
@@ -65,7 +78,8 @@ public final class MainActivity extends Activity {
     private Button startButton;
     private Button stopButton;
     private TextView statusView;
-    private TextView conversationView;
+    private LinearLayout conversationContainer;
+    private ScrollView conversationScrollView;
 
     private AoqClientEngine aoqEngine;
     private OkHttpClient okHttpClient;
@@ -77,10 +91,16 @@ public final class MainActivity extends Activity {
     private String selectedTransport;
     private String activeApiKey;
     private boolean assistantTextReceived;
+    private TextView activeAssistantText;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            getWindow().setStatusBarColor(COLOR_BACKGROUND);
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        }
         buildUi();
         updateButtons(false);
     }
@@ -88,62 +108,118 @@ public final class MainActivity extends Activity {
     private void buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int padding = dp(16);
+        root.setBackgroundColor(COLOR_BACKGROUND);
+        int padding = dp(20);
         root.setPadding(padding, padding, padding, padding);
 
         TextView title = new TextView(this);
         title.setText("Qwen Audio 3.1 Realtime");
-        title.setTextSize(22);
-        root.addView(title);
+        title.setTextColor(COLOR_TEXT);
+        title.setTextSize(24);
+        title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        root.addView(title, marginParams(-1, -2, 0, 0, 0, 2));
 
-        root.addView(label("模型"));
-        modelSpinner = spinner(MODEL_LABELS);
-        root.addView(modelSpinner);
+        TextView subtitle = new TextView(this);
+        subtitle.setText("实时语音对话 · Smart Turn v2");
+        subtitle.setTextColor(COLOR_SUBTLE);
+        subtitle.setTextSize(14);
+        root.addView(subtitle, marginParams(-1, -2, 0, 0, 0, 18));
 
-        root.addView(label("传输协议"));
-        transportSpinner = spinner(TRANSPORTS);
-        root.addView(transportSpinner);
+        LinearLayout selectors = new LinearLayout(this);
+        selectors.setOrientation(LinearLayout.HORIZONTAL);
+        selectors.addView(
+                selectorField("模型", MODEL_LABELS, true),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        selectors.addView(new View(this), new LinearLayout.LayoutParams(dp(12), 1));
+        selectors.addView(
+                selectorField("传输协议", TRANSPORTS, false),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(selectors, marginParams(-1, -2, 0, 0, 0, 12));
 
-        root.addView(label("DashScope API Key"));
+        LinearLayout keyPanel = panel();
+        TextView keyLabel = label("DashScope API Key");
+        keyPanel.addView(keyLabel, marginParams(-1, -2, 0, 0, 0, 8));
         apiKeyInput = new EditText(this);
         apiKeyInput.setSingleLine(true);
         apiKeyInput.setInputType(
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        apiKeyInput.setHint("仅在本次运行中使用，不会写入 APK 或保存");
-        root.addView(apiKeyInput);
+        apiKeyInput.setTextColor(COLOR_TEXT);
+        apiKeyInput.setHintTextColor(Color.rgb(150, 155, 168));
+        apiKeyInput.setTextSize(14);
+        apiKeyInput.setPadding(dp(14), dp(12), dp(14), dp(12));
+        apiKeyInput.setBackground(roundRect(COLOR_BACKGROUND, 12, COLOR_BORDER));
+        apiKeyInput.setSaveEnabled(false);
+        apiKeyInput.setHint("启动时输入；停止对话后仍保留");
+        keyPanel.addView(apiKeyInput, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(keyPanel, marginParams(-1, -2, 0, 0, 0, 12));
 
         LinearLayout buttons = new LinearLayout(this);
         buttons.setOrientation(LinearLayout.HORIZONTAL);
         startButton = new Button(this);
         startButton.setText("开始对话");
+        styleButton(startButton, COLOR_PRIMARY, Color.WHITE);
         startButton.setOnClickListener(view -> onStartClicked());
         stopButton = new Button(this);
         stopButton.setText("停止");
+        styleButton(stopButton, Color.rgb(232, 234, 241), COLOR_TEXT);
         stopButton.setOnClickListener(view -> stopConversation());
-        buttons.addView(startButton, new LinearLayout.LayoutParams(0, -2, 1));
-        buttons.addView(stopButton, new LinearLayout.LayoutParams(0, -2, 1));
-        root.addView(buttons);
+        buttons.addView(startButton, new LinearLayout.LayoutParams(0, dp(48), 1));
+        buttons.addView(new View(this), new LinearLayout.LayoutParams(dp(12), 1));
+        buttons.addView(stopButton, new LinearLayout.LayoutParams(0, dp(48), 1));
+        root.addView(buttons, marginParams(-1, -2, 0, 0, 0, 12));
 
+        LinearLayout statusPanel = panel();
         statusView = new TextView(this);
-        statusView.setText("选择模型和协议后开始。轮次检测固定为 Smart Turn v2。");
-        root.addView(statusView);
+        statusView.setText("选择模型和协议后开始");
+        statusView.setTextColor(COLOR_SUBTLE);
+        statusView.setTextSize(13);
+        statusPanel.addView(statusView, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(statusPanel, marginParams(-1, -2, 0, 0, 0, 14));
 
-        ScrollView scrollView = new ScrollView(this);
-        conversationView = new TextView(this);
-        conversationView.setTextIsSelectable(true);
-        conversationView.setPadding(0, dp(12), 0, dp(12));
-        scrollView.addView(conversationView);
+        TextView conversationHeading = new TextView(this);
+        conversationHeading.setText("对话");
+        conversationHeading.setTextColor(COLOR_TEXT);
+        conversationHeading.setTextSize(16);
+        conversationHeading.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        root.addView(conversationHeading, marginParams(-1, -2, 0, 0, 0, 4));
+
+        conversationScrollView = new ScrollView(this);
+        conversationScrollView.setFillViewport(false);
+        conversationScrollView.setClipToPadding(false);
+        conversationContainer = new LinearLayout(this);
+        conversationContainer.setOrientation(LinearLayout.VERTICAL);
+        conversationContainer.setPadding(0, dp(6), 0, dp(12));
+        conversationScrollView.addView(conversationContainer);
         root.addView(
-                scrollView,
+                conversationScrollView,
                 new LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.MATCH_PARENT, 0, 1));
         setContentView(root);
     }
 
+    private LinearLayout selectorField(String title, String[] options, boolean model) {
+        LinearLayout field = new LinearLayout(this);
+        field.setOrientation(LinearLayout.VERTICAL);
+        field.setPadding(dp(14), dp(10), dp(10), dp(6));
+        field.setBackground(roundRect(COLOR_SURFACE, 16, COLOR_BORDER));
+        field.setElevation(dp(1));
+        field.addView(label(title), new LinearLayout.LayoutParams(-1, -2));
+        Spinner selector = spinner(options);
+        selector.setBackgroundTintList(ColorStateList.valueOf(COLOR_PRIMARY));
+        field.addView(selector, new LinearLayout.LayoutParams(-1, dp(38)));
+        if (model) {
+            modelSpinner = selector;
+        } else {
+            transportSpinner = selector;
+        }
+        return field;
+    }
+
     private TextView label(String text) {
         TextView view = new TextView(this);
         view.setText(text);
-        view.setPadding(0, dp(8), 0, 0);
+        view.setTextColor(COLOR_SUBTLE);
+        view.setTextSize(12);
         return view;
     }
 
@@ -154,6 +230,41 @@ public final class MainActivity extends Activity {
         adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
         spinner.setAdapter(adapter);
         return spinner;
+    }
+
+    private LinearLayout panel() {
+        LinearLayout panel = new LinearLayout(this);
+        panel.setOrientation(LinearLayout.VERTICAL);
+        panel.setPadding(dp(16), dp(14), dp(16), dp(14));
+        panel.setBackground(roundRect(COLOR_SURFACE, 18, COLOR_BORDER));
+        panel.setElevation(dp(1));
+        return panel;
+    }
+
+    private GradientDrawable roundRect(int color, int radius, int strokeColor) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        if (strokeColor != Color.TRANSPARENT) {
+            drawable.setStroke(dp(1), strokeColor);
+        }
+        return drawable;
+    }
+
+    private LinearLayout.LayoutParams marginParams(
+            int width, int height, int left, int top, int right, int bottom) {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(width, height);
+        params.setMargins(dp(left), dp(top), dp(right), dp(bottom));
+        return params;
+    }
+
+    private void styleButton(Button button, int backgroundColor, int textColor) {
+        button.setAllCaps(false);
+        button.setTextSize(14);
+        button.setTextColor(textColor);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setBackgroundTintList(ColorStateList.valueOf(backgroundColor));
+        button.setElevation(dp(1));
     }
 
     private int dp(int value) {
@@ -197,7 +308,8 @@ public final class MainActivity extends Activity {
             return;
         }
         audioReady.set(false);
-        conversationView.setText("");
+        conversationContainer.removeAllViews();
+        activeAssistantText = null;
         updateButtons(true);
         showStatus("正在连接 " + selectedModel + "（" + selectedTransport + "）…");
 
@@ -467,6 +579,7 @@ public final class MainActivity extends Activity {
                 showStatus("已就绪 · " + selectedModel + " · Smart Turn v2");
             } else if ("response.created".equals(type)) {
                 assistantTextReceived = false;
+                runOnUiThread(() -> activeAssistantText = null);
             } else if ("response.audio.delta".equals(type) && !aoq) {
                 byte[] audio = android.util.Base64.decode(
                         event.getString("delta"), android.util.Base64.DEFAULT);
@@ -644,7 +757,6 @@ public final class MainActivity extends Activity {
             okHttpClient = null;
         }
         runOnUiThread(() -> {
-            apiKeyInput.setText("");
             updateButtons(false);
             statusView.setText("已停止。");
         });
@@ -670,9 +782,52 @@ public final class MainActivity extends Activity {
             return;
         }
         runOnUiThread(() -> {
-            conversationView.append(speaker + "：" + text);
-            conversationView.append("\n");
+            if ("机器人".equals(speaker)) {
+                if (activeAssistantText == null) {
+                    activeAssistantText = addConversationBubble(speaker);
+                }
+                activeAssistantText.append(text);
+            } else {
+                TextView message = addConversationBubble(speaker);
+                message.setText(text);
+            }
+            conversationScrollView.post(
+                    () -> conversationScrollView.fullScroll(View.FOCUS_DOWN));
         });
+    }
+
+    private TextView addConversationBubble(String speaker) {
+        boolean isUser = "用户".equals(speaker);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(isUser ? Gravity.RIGHT : Gravity.LEFT);
+
+        LinearLayout bubble = new LinearLayout(this);
+        bubble.setOrientation(LinearLayout.VERTICAL);
+        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
+        bubble.setBackground(roundRect(
+                isUser ? COLOR_USER_BUBBLE : COLOR_SURFACE,
+                18,
+                isUser ? Color.TRANSPARENT : COLOR_BORDER));
+        bubble.setElevation(dp(1));
+
+        TextView speakerLabel = new TextView(this);
+        speakerLabel.setText(speaker);
+        speakerLabel.setTextColor(isUser ? COLOR_PRIMARY : COLOR_SUBTLE);
+        speakerLabel.setTextSize(11);
+        speakerLabel.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        bubble.addView(speakerLabel, marginParams(-2, -2, 0, 0, 0, 3));
+
+        TextView message = new TextView(this);
+        message.setTextColor(COLOR_TEXT);
+        message.setTextSize(15);
+        message.setTextIsSelectable(true);
+        bubble.addView(message, new LinearLayout.LayoutParams(-2, -2));
+
+        row.addView(bubble, new LinearLayout.LayoutParams(-2, -2));
+        conversationContainer.addView(
+                row, marginParams(-1, -2, 0, 0, 0, 10));
+        return message;
     }
 
     private void updateButtons(boolean active) {

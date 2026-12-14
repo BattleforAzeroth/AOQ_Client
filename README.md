@@ -15,7 +15,8 @@ Both transports always use `smart_turn_v2`.
 The APK is built without an API Key. At runtime, the user enters their own
 DashScope API Key in the app. It is used directly over TLS for AOQ credential
 allocation or the Realtime WebSocket handshake, is not persisted by the app,
-and is cleared from the input field when the conversation stops.
+and remains in the input field when a conversation stops. Enter it when opening
+the app; it is cleared when the app process exits.
 
 The key is never embedded in the APK, but a key entered into a client app is
 available to that device while in use. Use a scoped/test key and revoke it if
