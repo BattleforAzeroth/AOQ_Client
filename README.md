@@ -51,6 +51,10 @@ Install Android SDK Platform 33 / Build Tools, then set `ANDROID_SDK_ROOT` (or
 
 The resulting debug APK is at `app/build/outputs/apk/debug/app-debug.apk`.
 
+The GitHub Actions workflow uploads both the debug APK and the unsigned release
+APK as the `android-apks` artifact. Download it from the successful workflow
+run's **Artifacts** section. Sign the release APK before distributing it.
+
 Install it on a connected device with USB debugging enabled:
 
 ```bash
